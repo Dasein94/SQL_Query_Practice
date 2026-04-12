@@ -24,7 +24,8 @@ order by "length";
 -- apellido.
 select "first_name", "last_name"
 from "actor"
-where "last_name" = 'Allen'; -- no hay
+where "last_name" ilike '%Allen%'; 
+
 
 -- 7. Encuentra la cantidad total de películas en cada clasificación de la tabla
 -- “film” y muestra la clasificación junto con el recuento.
@@ -48,9 +49,11 @@ select min("length") as "total_minimo",
 from "film";
 
 -- 11. Encuentra lo que costó el antepenúltimo alquiler ordenado por día.
-select "title", "rental_rate", "rental_date" 
-from "film", "rental"
-order by "rental_rate"
+select f.title, f.rental_rate, r.rental_date
+from rental r
+join inventory i on r.inventory_id = i.inventory_id
+join film f on i.film_id = f.film_id
+order by r.rental_date DESC
 limit 1 offset 2;
 
 -- 12. Encuentra el título de las películas en la tabla “film” que no sean ni ‘NC-
@@ -111,9 +114,12 @@ where c."category_id" = fc."category_id"
 -- duración superior a 110 minutos y muestra el nombre de la categoría
 -- junto con el promedio de duración.
 
-select "name", "length"
-from "category", "film"
-where "length" > 110;
+select c.name, avg(f.length) as avg_length
+from category c
+join film_category fc on c.category_id = fc.category_id
+join film f on fc.film_id = f.film_id
+group by c.name
+having avg(f.length) > 110;
 
 -- 21. ¿Cuál es la media de duración del alquiler de las películas?
 select round(avg("rental_duration"))
@@ -167,9 +173,10 @@ where "rental_rate" > (
 --28. Muestra el id de los actores que hayan participado en más de 40
 -- películas.
 
-select distinct("actor_id")
-from "film_actor"
-where "film_id" > 40;
+select actor_id
+from film_actor
+group by actor_id
+having count(film_id) > 40;
 
 -- 29. Obtener todas las películas y, si están disponibles en el inventario,
 -- mostrar la cantidad disponible.
@@ -278,8 +285,10 @@ limit 1
 -- 42. Encuentra todos los alquileres y los nombres de los clientes que los
 -- realizaron.
 
-select "rental_id", "first_name", "last_name"
-from "rental", "customer";
+select r.rental_id, c.first_name, c.last_name
+from rental r
+join customer c 
+on r.customer_id = c.customer_id;
 
 -- 43. Muestra todos los clientes y sus alquileres si existen, incluyendo
 -- aquellos que no tienen alquileres.
@@ -293,28 +302,24 @@ order by "c"."customer_id" asc;
 --44. Realiza un CROSS JOIN entre las tablas film y category. ¿Aporta valor
 -- esta consulta? ¿Por qué? Deja después de la consulta la contestación.
 
-select "f".*, "c".*
+select f.*, c.*
 from film f
-full  join film_actor fa
-on "f"."film_id" = "fa"."film_id"
 cross join category c;
 
--- No tiene sentido porque cada película tiene una categoría específica, y el cross join lo mezcla todo
+-- No aporta valor porque genera todas las combinaciones posibles
+-- entre películas y categorías, aunque no estén relacionadas.
+-- Produce un producto cartesiano sin significado real en este contexto.
 
 --45. Encuentra los actores que han participado en películas de la categoría
 -- 'Action'.
 
-select "a"."first_name", "a"."last_name", "f"."title"
-from "actor" a
-full join "film_actor" fa
-on "a"."actor_id" = "fa"."actor_id"
-full join "film" f
-on "fa"."film_id" = "f"."film_id"
-full join "film_category" fc
-on "f"."film_id" = "fc"."film_id"
-full join "category" c
-on "fc"."category_id" = "c"."category_id"
-where "c"."name" = 'Action';
+select a.first_name, a.last_name, f.title
+from actor a
+join film_actor fa on a.actor_id = fa.actor_id
+join film f on fa.film_id = f.film_id
+join film_category fc on f.film_id = fc.film_id
+join category c on fc.category_id = c.category_id
+where c.name = 'Action';
 
 --46. Encuentra todos los actores que no han participado en películas.
 
@@ -375,7 +380,7 @@ order by c."customer_id" asc;
 
 --50. Calcula la duración total de las películas en la categoría 'Action'.
 
-select f."title", f."length"
+select SUM(f."length") as total_duration
 from "film" f
 inner join "film_category" fc
 on f.film_id = fc.film_id
@@ -545,17 +550,17 @@ order by a."last_name";
 --56. Encuentra el nombre y apellido de los actores que no han actuado en
 -- ninguna película de la categoría ‘Music’.
 
-select distinct a."first_name", a."last_name"
+select a.first_name, a.last_name
 from actor a
-join film_actor fa 
-	on a."actor_id" = fa."actor_id"
-join film f
-	on fa."film_id" = f."film_id"
-join film_category fc
-	on f.film_id = fc.film_id
-join category c 
-	on fc.category_id = c.category_id
-where c."name" <> 'Music';
+where not exists (
+    select 1
+    from film_actor fa
+    join film f on fa.film_id = f.film_id
+    join film_category fc on f.film_id = fc.film_id
+    join category c on fc.category_id = c.category_id
+    where fa.actor_id = a.actor_id
+      and c.name = 'Music'
+);
 
 --57. Encuentra el título de todas las películas que fueron alquiladas por más
 -- de 8 días.
@@ -639,9 +644,10 @@ cross join store s;
 -- muestra el ID del cliente, su nombre y apellido junto con la cantidad de
 -- películas alquiladas
 	
-select r."customer_id", c."first_name", c."last_name", count(r."rental_id")
-from customer c, rental r
-group by r."customer_id", c."first_name", c."last_name";
+select c.customer_id, c.first_name, c.last_name, count(r.rental_id) as total_rentals
+from customer c
+join rental r on c.customer_id = r.customer_id
+group by c.customer_id, c.first_name, c.last_name;
 	
 	
 	
